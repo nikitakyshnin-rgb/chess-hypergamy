@@ -5,20 +5,22 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Шахматный редактор: Гипергамия</title>
 <style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:manipulation}
 body{margin:0;background:#262421;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;padding:10px}
 h1{font-size:18px;margin:6px 0 10px;color:#a3d160;text-shadow:0 0 10px #81b64c}
-#board{width:min(96vw,520px);aspect-ratio:1;display:grid;grid-template-columns:repeat(8,1fr);border-radius:6px;overflow:hidden;box-shadow:0 0 25px rgba(129,182,76,.35)}
-.sq{position:relative;display:flex;align-items:center;justify-content:center}
+#wrap{position:relative;width:min(96vw,520px);aspect-ratio:1}
+#board{position:absolute;inset:0;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));border-radius:6px;overflow:hidden;box-shadow:0 0 25px rgba(129,182,76,.35)}
+#arrows{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:10;filter:drop-shadow(0 0 5px #ffb000)}
+.sq{position:relative;min-width:0;min-height:0}
 .l{background:#ebecd0}.d{background:#779556}
 .sq.sel{background:#f6f669!important;box-shadow:inset 0 0 15px #fff}
 .sq small{position:absolute;left:2px;top:1px;font-size:9px;font-weight:700;opacity:.8}
 .l small{color:#779556}.d small{color:#ebecd0}
-.p{display:block;width:92%;height:92%;pointer-events:none}
+.p{position:absolute;inset:4%;display:block;pointer-events:none}
 .p svg{width:100%;height:100%;display:block}
 .p.w{filter:drop-shadow(0 0 4px #fff) drop-shadow(0 0 8px #81b64c)}
 .p.b{filter:drop-shadow(0 0 4px #b04cff) drop-shadow(0 0 8px #7a2cff)}
-.p.glow{animation:glow .9s ease-out}
+.p.glow{animation:glow .9s ease-out;z-index:5}
 @keyframes glow{0%{transform:scale(.5);filter:drop-shadow(0 0 4px gold)}50%{transform:scale(1.4);filter:drop-shadow(0 0 20px gold) drop-shadow(0 0 35px #ff0)}100%{transform:scale(1)}}
 .bar{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0;width:min(96vw,520px)}
 .pal .sq{width:calc(100%/6.2);aspect-ratio:1;background:#3a3835;border-radius:8px;border:2px solid transparent}
@@ -33,10 +35,11 @@ button.g{background:#3a3835;box-shadow:0 3px 0 #1e1d1b}
 </head>
 <body>
 <h1>Редактор → 👑 Гипергамия</h1>
-<div id="board"></div>
+<div id="wrap"><div id="board"></div><svg id="arrows" viewBox="0 0 8 8"></svg></div>
 <div class="bar" id="modes">
   <button data-m="place" class="on">Поставить</button>
   <button data-m="move">Двигать</button>
+  <button data-m="arrow">➚ Стрелки</button>
   <button data-m="hyper">💍 Гипергамия</button>
   <button data-m="erase">Убрать</button>
 </div>
@@ -45,6 +48,7 @@ button.g{background:#3a3835;box-shadow:0 3px 0 #1e1d1b}
   <button id="all">👑 Гипергамия всем</button>
   <button class="g" id="start">Начало</button>
   <button class="g" id="clear">Очистить</button>
+  <button class="g" id="clrarr">Убрать стрелки</button>
   <button class="g" id="flip">Перевернуть</button>
   <button class="g" id="copy">Копировать FEN</button>
 </div>
@@ -67,8 +71,10 @@ bQ:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><g fill-rule="ev
 bK:`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45 45"><g fill="none" fill-rule="evenodd" stroke="#000" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><path stroke-linejoin="miter" d="M22.5 11.6V6"/><path fill="#000" stroke-linecap="butt" stroke-linejoin="miter" d="M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5"/><path fill="#000" d="M11.5 37a22.3 22.3 0 0 0 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10z"/><path stroke-linejoin="miter" d="M20 8h5"/><path stroke="#ececec" d="M32 29.5s8.5-4 6-9.7C34.1 14 25 18 22.5 24.6v2.1-2.1C20 18 9.9 14 7 19.9c-2.5 5.6 4.8 9 4.8 9"/><path stroke="#ececec" d="M11.5 30c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0m-21 3.5c5.5-3 15.5-3 21 0"/></g></svg>`
 };
 const LADDER=['p','n','b','r','q','k'];
-let board=Array(64).fill(null), mode='place', tool={t:'p',c:'w'}, sel=null, flipped=false, glowIdx=-1;
+let board=Array(64).fill(null), arrows=[], mode='place', tool={t:'p',c:'w'}, sel=null, flipped=false, glowIdx=-1;
+const $=id=>document.getElementById(id);
 const img=(c,t)=>S[c+t.toUpperCase()];
+const pos=i=>flipped?63-i:i;
 
 function start(){
   board=Array(64).fill(null);
@@ -78,8 +84,20 @@ function start(){
     board[48+i]={t:'p',c:'w'}; board[56+i]={t:back[i],c:'w'};
   }
 }
+function renderArrows(){
+  let h='<g fill="#ffaa00" stroke="#ffaa00" opacity=".85">';
+  arrows.forEach(([a,b])=>{
+    const pa=pos(a), pb=pos(b);
+    const x1=pa%8+.5, y1=((pa/8)|0)+.5, x2=pb%8+.5, y2=((pb/8)|0)+.5;
+    const dx=x2-x1, dy=y2-y1, L=Math.hypot(dx,dy), ux=dx/L, uy=dy/L;
+    const hl=.4, hw=.3, tx=x2-ux*.06, ty=y2-uy*.06, bx=tx-ux*hl, by=ty-uy*hl;
+    h+=`<line x1="${x1}" y1="${y1}" x2="${bx+ux*.02}" y2="${by+uy*.02}" stroke-width=".17"/>`;
+    h+=`<polygon stroke-width="0" points="${tx},${ty} ${bx-uy*hw},${by+ux*hw} ${bx+uy*hw},${by-ux*hw}"/>`;
+  });
+  $('arrows').innerHTML=h+'</g>';
+}
 function render(){
-  const el=document.getElementById('board'); el.innerHTML='';
+  const el=$('board'); el.innerHTML='';
   for(let r=0;r<8;r++)for(let f=0;f<8;f++){
     const i=flipped?63-(r*8+f):r*8+f, x=i%8, y=(i/8)|0;
     const d=document.createElement('div');
@@ -92,7 +110,8 @@ function render(){
     d.onclick=()=>tap(i);
     el.appendChild(d);
   }
-  document.getElementById('fen').textContent=fen();
+  renderArrows();
+  $('fen').textContent=fen();
 }
 function tap(i){
   glowIdx=-1;
@@ -101,6 +120,15 @@ function tap(i){
   else if(mode==='move'){
     if(sel===null){if(board[i])sel=i;}
     else{if(sel!==i){board[i]=board[sel];board[sel]=null;} sel=null;}
+  } else if(mode==='arrow'){
+    if(sel===null){sel=i;}
+    else{
+      if(sel!==i){
+        const k=arrows.findIndex(a=>a[0]===sel&&a[1]===i);
+        if(k>=0)arrows.splice(k,1);else arrows.push([sel,i]);
+      }
+      sel=null;
+    }
   } else if(mode==='hyper'){
     const p=board[i];
     if(p){const n=Math.min(LADDER.indexOf(p.t)+1,5);p.t=LADDER[n];glowIdx=i;
@@ -116,7 +144,7 @@ function fen(){
     if(e)s+=e; if(y<7)s+='/';}
   return s+' w - - 0 1';
 }
-const pal=document.getElementById('pal');
+const pal=$('pal');
 ['w','b'].forEach(c=>'kqrbnp'.split('').forEach(t=>{
   const d=document.createElement('div');d.className='sq';
   d.innerHTML=`<span class="p ${c}">${img(c,t)}</span>`;
@@ -129,11 +157,12 @@ function setMode(){
   sel=null;render();
 }
 document.querySelectorAll('#modes button').forEach(b=>b.onclick=()=>{mode=b.dataset.m;setMode();});
-all.onclick=()=>{board.forEach(p=>{if(p&&p.t==='p')p.t='q';});render();};
-document.getElementById('start').onclick=()=>{start();render();};
-clear.onclick=()=>{board.fill(null);render();};
-flip.onclick=()=>{flipped=!flipped;render();};
-copy.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(fen());copy.textContent='Скопировано ✓';setTimeout(()=>copy.textContent='Копировать FEN',1200);};
+$('all').onclick=()=>{board.forEach(p=>{if(p&&p.t==='p')p.t='q';});render();};
+$('start').onclick=()=>{start();arrows=[];render();};
+$('clear').onclick=()=>{board.fill(null);arrows=[];render();};
+$('clrarr').onclick=()=>{arrows=[];sel=null;render();};
+$('flip').onclick=()=>{flipped=!flipped;render();};
+$('copy').onclick=()=>{const b=$('copy');navigator.clipboard&&navigator.clipboard.writeText(fen());b.textContent='Скопировано ✓';setTimeout(()=>b.textContent='Копировать FEN',1200);};
 start();render();
 </script>
 </body>
